@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>TNR HURGHADA</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1B2420">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1B2420;
+    --panel:#233229;
+    --paper:#F1ECE0;
+    --paper-dim:#D9D2C0;
+    --muted:#9CA89E;
+    --amber:#E8A33D;
+    --green:#4F9D69;
+    --red:#C4573D;
+    --font-display:'Cairo', 'Tahoma', sans-serif;
+    --font-mono:'IBM Plex Mono', 'Courier New', monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--ink); color:var(--paper); font-family:var(--font-display); overflow-x:hidden;}
+  #app{min-height:100vh; display:flex; flex-direction:column;}
+
+  header{
+    padding:14px 16px 12px;
+    background:linear-gradient(180deg, var(--ink), #17201C);
+    border-bottom:1px solid #3A4A3F;
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    position:sticky; top:0; z-index:500;
+  }
+  .brand{display:flex; align-items:center; gap:10px; min-width:0;}
+  .brand-mark{
+    width:34px; height:34px; border-radius:8px; background:var(--amber); flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; font-size:18px;
+    box-shadow:0 2px 0 rgba(0,0,0,.25) inset;
+  }
+  .brand h1{font-size:15px; margin:0; font-weight:900; letter-spacing:.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .brand small{display:block; font-family:var(--font-mono); font-size:9.5px; color:var(--muted); letter-spacing:.3px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .head-right{display:flex; align-items:center; gap:8px; flex-shrink:0;}
+  .counter{
+    font-family:var(--font-mono); font-size:11px; color:var(--ink);
+    background:var(--paper); padding:6px 9px; border-radius:20px; font-weight:600;
+    display:flex; align-items:center; gap:5px; white-space:nowrap;
+  }
+  .lang-switch{display:flex; gap:3px; background:var(--panel); border-radius:20px; padding:3px;}
+  .lang-btn{
+    font-family:var(--font-mono); font-size:10px; font-weight:700; border:none; background:transparent;
+    color:var(--muted); padding:5px 8px; border-radius:16px; cursor:pointer;
+  }
+  .lang-btn.active{background:var(--amber); color:var(--ink);}
+
+  #map-wrap{position:relative;}
+  #map{width:100%; height:40vh; min-height:260px; filter:saturate(.85);}
+  .locate-fab{
+    position:absolute; z-index:400; top:12px; right:12px; width:42px; height:42px; border-radius:50%;
+    background:var(--paper); border:none; box-shadow:0 3px 8px rgba(0,0,0,.4); font-size:18px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  html[dir=rtl] .locate-fab{right:auto; left:12px;}
+  .leaflet-popup-content-wrapper{background:var(--paper); color:var(--ink); border-radius:10px; font-family:var(--font-display);}
+  .leaflet-popup-tip{background:var(--paper);}
+
+  main{flex:1; padding:16px 14px 100px; background:var(--ink);}
+  .list-heading{display:flex; align-items:center; justify-content:space-between; margin:4px 4px 12px; flex-wrap:wrap; gap:8px;}
+  .list-heading h2{font-size:13px; margin:0; color:var(--muted); font-weight:700; letter-spacing:.4px;}
+  .filter-chips{display:flex; gap:6px;}
+  .chip{font-family:var(--font-mono); font-size:10px; padding:5px 9px; border-radius:16px; background:var(--panel); color:var(--muted); border:1px solid #3A4A3F; cursor:pointer; user-select:none;}
+  .chip.active{background:var(--amber); color:var(--ink); border-color:var(--amber); font-weight:700;}
+
+  .empty-state{text-align:center; padding:50px 20px; color:var(--muted); border:1px dashed #3A4A3F; border-radius:14px; margin-top:10px;}
+  .empty-state .big{font-size:34px; display:block; margin-bottom:10px;}
+  .empty-state p{margin:4px 0; font-size:13px; line-height:1.7;}
+
+  .card{background:var(--paper); color:var(--ink); border-radius:14px; margin-bottom:12px; display:flex; gap:12px; padding:10px; position:relative; overflow:hidden; cursor:pointer; box-shadow:0 3px 0 rgba(0,0,0,.2);}
+  .card:active{transform:translateY(1px);}
+  .thumb{width:78px; height:78px; border-radius:10px; object-fit:cover; flex-shrink:0; background:var(--paper-dim);}
+  .thumb.placeholder{display:flex; align-items:center; justify-content:center; font-size:26px;}
+  .card-body{flex:1; min-width:0;}
+  .card-title{font-weight:800; font-size:14px; margin:0 0 3px;}
+  .card-meta{font-family:var(--font-mono); font-size:10px; color:#5b6b60; margin:0;}
+  .card-notes{font-size:12px; color:#3a453d; margin:6px 0 0; line-height:1.5; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;}
+  .stamps{display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;}
+  .stamp{font-family:var(--font-mono); font-size:9px; font-weight:700; padding:3px 8px; border-radius:20px; border:1.5px dashed currentColor; letter-spacing:.3px; transform:rotate(-2deg);}
+  .stamp.ok{color:var(--green);}
+  .stamp.no{color:var(--red);}
+
+  .fab{position:fixed; bottom:22px; z-index:600; width:58px; height:58px; border-radius:50%; background:var(--amber); color:var(--ink); border:none; font-size:28px; font-weight:900; box-shadow:0 6px 16px rgba(0,0,0,.4); display:flex; align-items:center; justify-content:center; cursor:pointer; left:18px;}
+  html[dir=rtl] .fab{left:18px; right:auto;}
+  html[dir=ltr] .fab{right:18px; left:auto;}
+  .fab:active{transform:scale(.94);}
+
+  .overlay{position:fixed; inset:0; background:rgba(10,14,11,.72); z-index:900; display:none; align-items:flex-end; justify-content:center;}
+  .overlay.open{display:flex;}
+  .sheet{background:var(--paper); color:var(--ink); width:100%; max-width:560px; border-radius:20px 20px 0 0; max-height:92vh; overflow-y:auto; padding:18px 18px 26px; animation:up .25s ease;}
+  @keyframes up{from{transform:translateY(30px); opacity:0;} to{transform:translateY(0); opacity:1;}}
+  .sheet-handle{width:38px; height:4px; background:var(--paper-dim); border-radius:4px; margin:0 auto 14px;}
+  .sheet h3{margin:0 0 4px; font-size:17px; font-weight:900;}
+  .sheet .sub{font-family:var(--font-mono); font-size:10px; color:#5b6b60; margin:0 0 18px;}
+
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:11px; font-weight:700; color:#3a453d; margin-bottom:6px;}
+  .field input[type=text], .field textarea, .field select{width:100%; padding:11px 12px; border-radius:10px; border:1.5px solid #D9D2C0; font-family:var(--font-display); font-size:13px; background:#fff; color:var(--ink);}
+  .field textarea{resize:vertical; min-height:64px;}
+  .row2{display:flex; gap:10px;}
+  .row2 .field{flex:1;}
+
+  .photo-picker{display:flex; align-items:center; gap:12px; padding:10px; border:1.5px dashed #D9D2C0; border-radius:12px; cursor:pointer;}
+  .photo-picker .ph-icon{width:56px; height:56px; border-radius:8px; background:var(--paper-dim); display:flex; align-items:center; justify-content:center; font-size:22px; background-size:cover; background-position:center; flex-shrink:0;}
+  .photo-picker span{font-size:12px; color:#5b6b60;}
+  input[type=file]{display:none;}
+
+  .toggle-row{display:flex; gap:10px;}
+  .toggle{flex:1; padding:12px; border-radius:10px; border:1.5px solid #D9D2C0; text-align:center; cursor:pointer; font-size:12px; font-weight:700; color:#5b6b60; user-select:none;}
+  .toggle.on{background:var(--green); color:#fff; border-color:var(--green);}
+
+  .loc-btn{width:100%; padding:12px; border-radius:10px; border:1.5px solid var(--ink); background:var(--ink); color:var(--paper); font-family:var(--font-mono); font-size:11px; font-weight:600; cursor:pointer; margin-bottom:8px;}
+  .loc-status{font-family:var(--font-mono); font-size:10px; color:#5b6b60; text-align:center; margin-bottom:6px; line-height:1.5;}
+  #pick-map{height:180px; border-radius:12px; margin-bottom:6px; display:none;}
+  #pick-map.show{display:block;}
+
+  .sheet-actions{display:flex; gap:10px; margin-top:18px;}
+  .btn{flex:1; padding:14px; border-radius:12px; border:none; font-weight:800; font-size:14px; cursor:pointer; font-family:var(--font-display);}
+  .btn.save{background:var(--amber); color:var(--ink);}
+  .btn.cancel{background:transparent; color:#5b6b60; border:1.5px solid #D9D2C0;}
+  .btn.danger{background:var(--red); color:#fff;}
+  .btn:disabled{opacity:.5;}
+
+  .toast{position:fixed; bottom:22px; right:18px; left:18px; z-index:1000; background:var(--ink); color:var(--paper); padding:12px 16px; border-radius:10px; font-size:12px; text-align:center; box-shadow:0 6px 16px rgba(0,0,0,.4); transform:translateY(120%); transition:transform .3s ease; font-family:var(--font-mono);}
+  .toast.show{transform:translateY(0);}
+  .shared-note{font-family:var(--font-mono); font-size:9px; color:var(--muted); text-align:center; padding:8px 20px 0;}
+  .you-are-here{background:#2B7FFF; width:16px; height:16px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 4px rgba(43,127,255,.35);}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">🐾</div>
+      <div style="min-width:0;">
+        <h1 data-t="appTitle">سجل الكلاب</h1>
+        <small data-t="appSub">رصد ميداني — تطعيم وتعقيم</small>
+      </div>
+    </div>
+    <div class="head-right">
+      <div class="counter"><span data-t="loggedLabel">مسجّل</span> <b id="count-num">0</b></div>
+      <div class="lang-switch">
+        <button class="lang-btn" data-lang="ar">AR</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="de">DE</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+    <button class="locate-fab" id="main-locate-btn" title="locate me">📍</button>
+  </div>
+
+  <main>
+    <div class="list-heading">
+      <h2 data-t="allStatus">كل الحالات</h2>
+      <div class="filter-chips">
+        <div class="chip active" data-filter="all" data-t="filterAll">الكل</div>
+        <div class="chip" data-filter="pending" data-t="filterPending">محتاج متابعة</div>
+        <div class="chip" data-filter="done" data-t="filterDone">تمام</div>
+      </div>
+    </div>
+    <div id="list"></div>
+  </main>
+
+  <button class="fab" id="fab-add">+</button>
+
+  <div class="overlay" id="overlay">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3 id="sheet-title" data-t="newDog">تسجيل كلب جديد</h3>
+      <p class="sub" data-t="sheetSub">هيتحفظ للجميع اللي بيستخدموا التطبيق ده</p>
+
+      <div class="field">
+        <label data-t="photoLabel">صورة الكلب</label>
+        <label class="photo-picker" id="photo-picker">
+          <div class="ph-icon" id="photo-ph">📷</div>
+          <span id="photo-label" data-t="photoPick">اضغط لالتقاط أو اختيار صورة</span>
+          <input type="file" id="photo-input" accept="image/*" capture="environment">
+        </label>
+      </div>
+
+      <button class="loc-btn" id="loc-btn"><span data-t="locateBtn">📍 حدد الموقع الحالي</span></button>
+      <p class="loc-status" id="loc-status" data-t="locateDefault">لسه مفيش موقع محدد — أو اضغط على الخريطة تحت لتحديد يدوي</p>
+      <div id="pick-map"></div>
+
+      <div class="row2">
+        <div class="field">
+          <label data-t="breedLabel">اللون / الفصيلة</label>
+          <input type="text" id="f-breed" data-tph="breedPh" placeholder="مثال: بلدي أسمر">
+        </div>
+        <div class="field">
+          <label data-t="sizeLabel">الحجم</label>
+          <select id="f-size">
+            <option value="small" data-t="sizeSmall">صغير</option>
+            <option value="medium" selected data-t="sizeMedium">متوسط</option>
+            <option value="large" data-t="sizeLarge">كبير</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label data-t="statusLabel">الحالة</label>
+        <div class="toggle-row">
+          <div class="toggle" id="t-vac" data-t="vacToggle">💉 متطعم</div>
+          <div class="toggle" id="t-neu" data-t="neuToggle">✂️ متعقم</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label data-t="notesLabel">ملاحظات</label>
+        <textarea id="f-notes" data-tph="notesPh" placeholder="أي تفاصيل..."></textarea>
+      </div>
+
+      <div class="sheet-actions">
+        <button class="btn cancel" id="btn-cancel" data-t="cancel">إلغاء</button>
+        <button class="btn danger" id="btn-delete" style="display:none;" data-t="delete">حذف</button>
+        <button class="btn save" id="btn-save" data-t="save">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <p class="shared-note" data-t="sharedNote">📡 البيانات دي مشتركة بين كل اللي بيستخدموا نفس اللينك</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+  // ================================================================
+  // FIREBASE CONFIG — استبدل القيم دي بالقيم بتاعتك من Firebase Console
+  // Project Settings → General → Your apps → SDK setup and configuration
+  // ================================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyADEBwdmcrdqCxL9cXtuKtXk4M7wrgS2JY",
+    authDomain: "fir-configjs-adddf.firebaseapp.com",
+    projectId: "fir-configjs-adddf",
+    storageBucket: "fir-configjs-adddf.firebasestorage.app",
+    messagingSenderId: "307663397151",
+    appId: "1:307663397151:web:ab9d3143f6aeb4d528502a"
+  };
+  let db = null;
+  let firebaseReady = false;
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    firebaseReady = true;
+  }catch(e){
+    console.error('Firebase init failed', e);
+  }
+  // ================================================================
+
+  // ---------------- i18n ----------------
+  const DICT = {
+    ar:{dir:'rtl', appTitle:'TNR HURGHADA', appSub:'رصد ميداني — تطعيم وتعقيم', loggedLabel:'مسجّل',
+      allStatus:'كل الحالات', filterAll:'الكل', filterPending:'محتاج متابعة', filterDone:'تمام',
+      emptyTitle:'لسه مفيش كلاب متسجلة.', emptySub:'اضغط على زرار + وابدأ سجّل أول حالة تشوفها.',
+      newDog:'تسجيل كلب جديد', editDog:'تعديل بيانات الكلب', sheetSub:'هيتحفظ للجميع اللي بيستخدموا التطبيق ده',
+      photoLabel:'صورة الكلب', photoPick:'اضغط لالتقاط أو اختيار صورة', photoChange:'اضغط لتغيير الصورة',
+      locateBtn:'📍 حدد الموقع الحالي', locateDefault:'لسه مفيش موقع محدد — أو اضغط على الخريطة تحت لتحديد يدوي',
+      locating:'بيتحدد الموقع...', locSetPrefix:'الموقع: ',
+      locateDenied:'الإذن بالموقع مرفوض — افتحه من إعدادات المتصفح/الجهاز، أو حدد يدوي بالضغط على الخريطة تحت',
+      locateUnavailable:'معرفناش نحدد موقعك دلوقتي — افتح خدمة الموقع (GPS) من إعدادات الجهاز، أو حدد يدوي تحت',
+      locateTimeout:'الاستجابة اتأخرت — جرب تاني أو حدد يدوي بالضغط على الخريطة تحت',
+      locateNoSupport:'الجهاز أو المتصفح مش بيدعم تحديد الموقع — حدد يدوي على الخريطة تحت',
+      breedLabel:'اللون / الفصيلة', breedPh:'مثال: بلدي أسمر', sizeLabel:'الحجم',
+      sizeSmall:'صغير', sizeMedium:'متوسط', sizeLarge:'كبير', statusLabel:'الحالة',
+      vacToggle:'💉 متطعم', neuToggle:'✂️ متعقم', notesLabel:'ملاحظات', notesPh:'أي تفاصيل تساعد في التعرف عليه أو متابعته...',
+      cancel:'إلغاء', delete:'حذف', save:'حفظ', savedToast:'اتحفظ ✅', deletedToast:'اتمسح 🗑️',
+      deleteConfirm:'متأكد إنك عايز تمسح الحالة دي؟', saveError:'حصلت مشكلة في الحفظ، جرب تاني', deleteError:'حصلت مشكلة في المسح',
+      sharedNote:'📡 البيانات دي مشتركة بين كل اللي بيستخدموا نفس اللينك', noNameFallback:'كلب بدون اسم',
+      vacYes:'متطعم ✓', vacNo:'مش متطعم', neuYes:'متعقم ✓', neuNo:'مش متعقم', locatedTag:'موقع محدد 📍',
+      popupVacYes:'✅ متطعم', popupVacNo:'⚠️ مش متطعم', popupNeuYes:'✅ متعقم', popupNeuNo:'⚠️ مش متعقم',
+      youAreHere:'أنت هنا', noBackendError:'قاعدة البيانات مش متوصّلة — كلم اللي مسؤول عن إعداد التطبيق'},
+    en:{dir:'ltr', appTitle:'TNR HURGHADA', appSub:'Field survey — vaccination & neutering', loggedLabel:'Logged',
+      allStatus:'All cases', filterAll:'All', filterPending:'Needs follow-up', filterDone:'Done',
+      emptyTitle:'No dogs logged yet.', emptySub:'Tap the + button to log the first case you spot.',
+      newDog:'Log a new dog', editDog:'Edit dog details', sheetSub:'This will be saved for everyone using this app',
+      photoLabel:'Dog photo', photoPick:'Tap to take or choose a photo', photoChange:'Tap to change photo',
+      locateBtn:'📍 Use current location', locateDefault:'No location set yet — or tap the map below to place a pin manually',
+      locating:'Getting your location...', locSetPrefix:'Location: ',
+      locateDenied:'Location permission denied — enable it in your browser/device settings, or set it manually on the map below',
+      locateUnavailable:'Could not get your location right now — turn on Location Services in device settings, or set it manually below',
+      locateTimeout:'Request timed out — try again or set the pin manually on the map below',
+      locateNoSupport:'This device/browser does not support location — set it manually on the map below',
+      breedLabel:'Color / breed', breedPh:'e.g. brown street dog', sizeLabel:'Size',
+      sizeSmall:'Small', sizeMedium:'Medium', sizeLarge:'Large', statusLabel:'Status',
+      vacToggle:'💉 Vaccinated', neuToggle:'✂️ Neutered', notesLabel:'Notes', notesPh:'Any details that help identify or follow up on this dog...',
+      cancel:'Cancel', delete:'Delete', save:'Save', savedToast:'Saved ✅', deletedToast:'Deleted 🗑️',
+      deleteConfirm:'Are you sure you want to delete this case?', saveError:'Something went wrong saving, try again', deleteError:'Something went wrong deleting',
+      sharedNote:'📡 This data is shared with everyone using the same link', noNameFallback:'Unnamed dog',
+      vacYes:'Vaccinated ✓', vacNo:'Not vaccinated', neuYes:'Neutered ✓', neuNo:'Not neutered', locatedTag:'Location set 📍',
+      popupVacYes:'✅ Vaccinated', popupVacNo:'⚠️ Not vaccinated', popupNeuYes:'✅ Neutered', popupNeuNo:'⚠️ Not neutered',
+      youAreHere:'You are here', noBackendError:'Database not connected — contact whoever set up this app'},
+    de:{dir:'ltr', appTitle:'TNR HURGHADA', appSub:'Felderfassung — Impfung & Kastration', loggedLabel:'Erfasst',
+      allStatus:'Alle Fälle', filterAll:'Alle', filterPending:'Braucht Nachverfolgung', filterDone:'Erledigt',
+      emptyTitle:'Noch keine Hunde erfasst.', emptySub:'Tippe auf + um den ersten Fall zu erfassen.',
+      newDog:'Neuen Hund erfassen', editDog:'Hundedaten bearbeiten', sheetSub:'Wird für alle gespeichert, die diese App nutzen',
+      photoLabel:'Foto des Hundes', photoPick:'Tippen für Foto aufnehmen oder wählen', photoChange:'Tippen um Foto zu ändern',
+      locateBtn:'📍 Aktuellen Standort verwenden', locateDefault:'Noch kein Standort gesetzt — oder auf die Karte unten tippen',
+      locating:'Standort wird ermittelt...', locSetPrefix:'Standort: ',
+      locateDenied:'Standortzugriff verweigert — in den Browser-/Geräteeinstellungen aktivieren oder manuell auf der Karte setzen',
+      locateUnavailable:'Standort konnte nicht ermittelt werden — Ortungsdienste in den Geräteeinstellungen aktivieren oder manuell setzen',
+      locateTimeout:'Zeitüberschreitung — erneut versuchen oder manuell auf der Karte setzen',
+      locateNoSupport:'Gerät/Browser unterstützt keine Standortbestimmung — manuell auf der Karte setzen',
+      breedLabel:'Farbe / Rasse', breedPh:'z. B. brauner Straßenhund', sizeLabel:'Größe',
+      sizeSmall:'Klein', sizeMedium:'Mittel', sizeLarge:'Groß', statusLabel:'Status',
+      vacToggle:'💉 Geimpft', neuToggle:'✂️ Kastriert', notesLabel:'Notizen', notesPh:'Details, die helfen, den Hund wiederzuerkennen...',
+      cancel:'Abbrechen', delete:'Löschen', save:'Speichern', savedToast:'Gespeichert ✅', deletedToast:'Gelöscht 🗑️',
+      deleteConfirm:'Diesen Fall wirklich löschen?', saveError:'Fehler beim Speichern, bitte erneut versuchen', deleteError:'Fehler beim Löschen',
+      sharedNote:'📡 Diese Daten werden mit allen geteilt, die denselben Link nutzen', noNameFallback:'Unbenannter Hund',
+      vacYes:'Geimpft ✓', vacNo:'Nicht geimpft', neuYes:'Kastriert ✓', neuNo:'Nicht kastriert', locatedTag:'Standort gesetzt 📍',
+      popupVacYes:'✅ Geimpft', popupVacNo:'⚠️ Nicht geimpft', popupNeuYes:'✅ Kastriert', popupNeuNo:'⚠️ Nicht kastriert',
+      youAreHere:'Du bist hier', noBackendError:'Datenbank nicht verbunden — wende dich an die Person, die die App eingerichtet hat'}
+  };
+  let lang = 'ar';
+  function t(key){ return (DICT[lang] && DICT[lang][key]) || DICT.ar[key] || key; }
+
+  function applyLang(){
+    document.getElementById('html-root').setAttribute('dir', DICT[lang].dir);
+    document.getElementById('html-root').setAttribute('lang', lang);
+    document.querySelectorAll('[data-t]').forEach(el => {
+      const key = el.getAttribute('data-t');
+      el.textContent = t(key);
+    });
+    document.querySelectorAll('[data-tph]').forEach(el => {
+      el.setAttribute('placeholder', t(el.getAttribute('data-tph')));
+    });
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+    document.getElementById('sheet-title').textContent = editingId ? t('editDog') : t('newDog');
+    if(!editingId){ document.getElementById('loc-status').textContent = draftLoc ? (t('locSetPrefix')+draftLoc.lat.toFixed(5)+', '+draftLoc.lng.toFixed(5)) : t('locateDefault'); }
+    document.getElementById('photo-label').textContent = draftPhoto ? t('photoChange') : t('photoPick');
+    renderList();
+  }
+
+  document.querySelectorAll('.lang-btn').forEach(b => {
+    b.addEventListener('click', function(){
+      lang = this.dataset.lang;
+      applyLang();
+    });
+  });
+
+  // ---------------- state ----------------
+  let dogs = {};
+  let map, pickMap, markersLayer, youAreHereMarker;
+  let editingId = null;
+  let draftPhoto = null;
+  let draftLoc = null;
+  let draftVac = false;
+  let draftNeu = false;
+  let currentFilter = 'all';
+  let pickMarker = null;
+
+  function toast(msg){
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(()=> el.classList.remove('show'), 2400);
+  }
+
+  function initMaps(){
+    map = L.map('map', {zoomControl:true}).setView([26.0667, 32.6667], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'© OpenStreetMap', maxZoom:19}).addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+  }
+
+  function statusColor(d){ return (d.vaccinated && d.neutered) ? '#4F9D69' : '#E8A33D'; }
+  function makeIcon(d){
+    const color = statusColor(d);
+    return L.divIcon({className:'', html:'<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;background:'+color+';transform:rotate(-45deg);border:2px solid #1B2420;box-shadow:0 2px 4px rgba(0,0,0,.4);"></div>', iconSize:[26,26], iconAnchor:[13,26]});
+  }
+
+  function startDogsListener(){
+    if(!firebaseReady){
+      toast(t('noBackendError'));
+      return;
+    }
+    db.collection('dogs').onSnapshot(function(snapshot){
+      dogs = {};
+      snapshot.forEach(function(doc){
+        dogs[doc.id] = doc.data();
+      });
+      renderAll();
+    }, function(err){
+      console.error('listener error', err);
+      toast(t('noBackendError'));
+    });
+  }
+
+  function renderAll(){
+    document.getElementById('count-num').textContent = Object.keys(dogs).length;
+    renderMarkers();
+    renderList();
+  }
+
+  function renderMarkers(){
+    markersLayer.clearLayers();
+    Object.values(dogs).forEach(d => {
+      if(d.lat == null || d.lng == null) return;
+      const m = L.marker([d.lat, d.lng], {icon: makeIcon(d)});
+      m.bindPopup('<b>'+escapeHtml(d.breed || t('noNameFallback'))+'</b><br>' + (d.vaccinated ? t('popupVacYes') : t('popupVacNo')) + ' · ' + (d.neutered ? t('popupNeuYes') : t('popupNeuNo')));
+      m.on('click', ()=> openEdit(d.id));
+      markersLayer.addLayer(m);
+    });
+  }
+
+  function filteredDogs(){
+    const arr = Object.values(dogs).sort((a,b)=> (b.createdAt||0) - (a.createdAt||0));
+    if(currentFilter === 'pending') return arr.filter(d => !(d.vaccinated && d.neutered));
+    if(currentFilter === 'done') return arr.filter(d => d.vaccinated && d.neutered);
+    return arr;
+  }
+
+  function renderList(){
+    const list = document.getElementById('list');
+    const arr = filteredDogs();
+    if(arr.length === 0){
+      list.innerHTML = '<div class="empty-state"><span class="big">🐕</span><p>'+t('emptyTitle')+'</p><p>'+t('emptySub')+'</p></div>';
+      return;
+    }
+    const sizeLabel = {small:t('sizeSmall'), medium:t('sizeMedium'), large:t('sizeLarge')};
+    list.innerHTML = arr.map(d => {
+      const thumb = d.photo ? '<img class="thumb" src="'+d.photo+'">' : '<div class="thumb placeholder">🐕</div>';
+      const date = d.createdAt ? new Date(d.createdAt).toLocaleDateString(lang==='ar'?'ar-EG':(lang==='de'?'de-DE':'en-GB')) : '';
+      return '<div class="card" data-id="'+d.id+'">' + thumb +
+        '<div class="card-body">' +
+          '<p class="card-title">'+ escapeHtml(d.breed || t('noNameFallback')) +'</p>' +
+          '<p class="card-meta">'+ (sizeLabel[d.size]||d.size||'') +' · '+ date + (d.lat ? ' · '+t('locatedTag') : '') +'</p>' +
+          (d.notes ? '<p class="card-notes">'+ escapeHtml(d.notes) +'</p>' : '') +
+          '<div class="stamps">' +
+            '<span class="stamp '+(d.vaccinated?'ok':'no')+'">'+ (d.vaccinated?t('vacYes'):t('vacNo')) +'</span>' +
+            '<span class="stamp '+(d.neutered?'ok':'no')+'">'+ (d.neutered?t('neuYes'):t('neuNo')) +'</span>' +
+          '</div>' +
+        '</div></div>';
+    }).join('');
+    list.querySelectorAll('.card').forEach(el => el.addEventListener('click', ()=> openEdit(el.dataset.id)));
+  }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  // ---------------- geolocation (shared handler for main map + form) ----------------
+  function geoErrorMessage(err){
+    if(err && err.code === 1) return t('locateDenied');
+    if(err && err.code === 2) return t('locateUnavailable');
+    if(err && err.code === 3) return t('locateTimeout');
+    return t('locateUnavailable');
+  }
+
+  document.getElementById('main-locate-btn').addEventListener('click', function(){
+    if(!navigator.geolocation){ toast(t('locateNoSupport')); return; }
+    toast(t('locating'));
+    navigator.geolocation.getCurrentPosition(function(pos){
+      const {latitude, longitude} = pos.coords;
+      map.setView([latitude, longitude], 15);
+      if(youAreHereMarker) map.removeLayer(youAreHereMarker);
+      youAreHereMarker = L.marker([latitude, longitude], {
+        icon: L.divIcon({className:'', html:'<div class="you-are-here"></div>', iconSize:[16,16], iconAnchor:[8,8]})
+      }).addTo(map).bindPopup(t('youAreHere'));
+    }, function(err){
+      toast(geoErrorMessage(err));
+    }, {enableHighAccuracy:true, timeout:10000, maximumAge:60000});
+  });
+
+  // ---------------- sheet / form ----------------
+  function resetForm(){
+    editingId = null; draftPhoto = null; draftLoc = null; draftVac = false; draftNeu = false;
+    document.getElementById('f-breed').value = '';
+    document.getElementById('f-notes').value = '';
+    document.getElementById('f-size').value = 'medium';
+    document.getElementById('photo-label').textContent = t('photoPick');
+    document.getElementById('photo-ph').textContent = '📷';
+    document.getElementById('photo-ph').style.backgroundImage = '';
+    document.getElementById('loc-status').textContent = t('locateDefault');
+    document.getElementById('t-vac').classList.remove('on');
+    document.getElementById('t-neu').classList.remove('on');
+    document.getElementById('btn-delete').style.display = 'none';
+    document.getElementById('sheet-title').textContent = t('newDog');
+    document.getElementById('pick-map').classList.remove('show');
+    if(pickMap){ pickMap.remove(); pickMap = null; }
+  }
+
+  function openAdd(){ resetForm(); document.getElementById('overlay').classList.add('open'); setupPickMap(); }
+
+  function openEdit(id){
+    const d = dogs[id];
+    if(!d) return;
+    resetForm();
+    editingId = id;
+    draftPhoto = d.photo || null;
+    draftLoc = (d.lat!=null) ? {lat:d.lat, lng:d.lng} : null;
+    draftVac = !!d.vaccinated;
+    draftNeu = !!d.neutered;
+    document.getElementById('f-breed').value = d.breed || '';
+    document.getElementById('f-notes').value = d.notes || '';
+    document.getElementById('f-size').value = d.size || 'medium';
+    document.getElementById('sheet-title').textContent = t('editDog');
+    document.getElementById('btn-delete').style.display = 'block';
+    if(draftPhoto){
+      document.getElementById('photo-ph').style.backgroundImage = 'url('+draftPhoto+')';
+      document.getElementById('photo-ph').textContent = '';
+      document.getElementById('photo-label').textContent = t('photoChange');
+    }
+    if(draftVac) document.getElementById('t-vac').classList.add('on');
+    if(draftNeu) document.getElementById('t-neu').classList.add('on');
+    if(draftLoc) document.getElementById('loc-status').textContent = t('locSetPrefix')+draftLoc.lat.toFixed(5)+', '+draftLoc.lng.toFixed(5);
+    document.getElementById('overlay').classList.add('open');
+    setupPickMap();
+  }
+
+  function closeSheet(){ document.getElementById('overlay').classList.remove('open'); }
+
+  function setupPickMap(){
+    const el = document.getElementById('pick-map');
+    el.classList.add('show');
+    setTimeout(()=>{
+      if(pickMap){ pickMap.remove(); }
+      const startLoc = draftLoc || {lat:26.0667, lng:32.6667};
+      pickMap = L.map('pick-map').setView([startLoc.lat, startLoc.lng], draftLoc ? 15 : 6);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'© OpenStreetMap'}).addTo(pickMap);
+      if(draftLoc) pickMarker = L.marker([draftLoc.lat, draftLoc.lng]).addTo(pickMap);
+      pickMap.on('click', function(e){
+        draftLoc = {lat:e.latlng.lat, lng:e.latlng.lng};
+        if(pickMarker) pickMap.removeLayer(pickMarker);
+        pickMarker = L.marker([draftLoc.lat, draftLoc.lng]).addTo(pickMap);
+        document.getElementById('loc-status').textContent = t('locSetPrefix')+draftLoc.lat.toFixed(5)+', '+draftLoc.lng.toFixed(5);
+      });
+      pickMap.invalidateSize();
+    }, 150);
+  }
+
+  document.getElementById('loc-btn').addEventListener('click', function(){
+    if(!navigator.geolocation){ document.getElementById('loc-status').textContent = t('locateNoSupport'); return; }
+    document.getElementById('loc-status').textContent = t('locating');
+    navigator.geolocation.getCurrentPosition(function(pos){
+      draftLoc = {lat:pos.coords.latitude, lng:pos.coords.longitude};
+      document.getElementById('loc-status').textContent = t('locSetPrefix')+draftLoc.lat.toFixed(5)+', '+draftLoc.lng.toFixed(5);
+      if(pickMap){
+        pickMap.setView([draftLoc.lat, draftLoc.lng], 16);
+        if(pickMarker) pickMap.removeLayer(pickMarker);
+        pickMarker = L.marker([draftLoc.lat, draftLoc.lng]).addTo(pickMap);
+      }
+    }, function(err){
+      document.getElementById('loc-status').textContent = geoErrorMessage(err);
+    }, {enableHighAccuracy:true, timeout:10000, maximumAge:60000});
+  });
+
+  document.getElementById('photo-picker').addEventListener('click', function(){ document.getElementById('photo-input').click(); });
+  document.getElementById('photo-input').addEventListener('change', function(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      img.onload = function(){
+        const maxW = 480;
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        draftPhoto = canvas.toDataURL('image/jpeg', 0.5);
+        document.getElementById('photo-ph').style.backgroundImage = 'url('+draftPhoto+')';
+        document.getElementById('photo-ph').textContent = '';
+        document.getElementById('photo-label').textContent = t('photoChange');
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('t-vac').addEventListener('click', function(){ draftVac = !draftVac; this.classList.toggle('on'); });
+  document.getElementById('t-neu').addEventListener('click', function(){ draftNeu = !draftNeu; this.classList.toggle('on'); });
+  document.getElementById('btn-cancel').addEventListener('click', closeSheet);
+  document.getElementById('overlay').addEventListener('click', function(e){ if(e.target === this) closeSheet(); });
+
+  document.getElementById('btn-save').addEventListener('click', async function(){
+    if(!firebaseReady){ toast(t('noBackendError')); return; }
+    const breed = document.getElementById('f-breed').value.trim();
+    const size = document.getElementById('f-size').value;
+    const notes = document.getElementById('f-notes').value.trim();
+    const id = editingId || ('d' + Date.now() + Math.random().toString(36).slice(2,7));
+    const d = {
+      id, breed, size, notes, photo: draftPhoto,
+      lat: draftLoc ? draftLoc.lat : null, lng: draftLoc ? draftLoc.lng : null,
+      vaccinated: draftVac, neutered: draftNeu,
+      createdAt: (dogs[id] && dogs[id].createdAt) ? dogs[id].createdAt : Date.now()
+    };
+    this.disabled = true;
+    try{
+      await db.collection('dogs').doc(id).set(d);
+      closeSheet();
+      toast(t('savedToast'));
+    }catch(e){ console.error(e); toast(t('saveError')); }
+    this.disabled = false;
+  });
+
+  document.getElementById('btn-delete').addEventListener('click', async function(){
+    if(!editingId || !firebaseReady) return;
+    if(!confirm(t('deleteConfirm'))) return;
+    try{
+      await db.collection('dogs').doc(editingId).delete();
+      closeSheet();
+      toast(t('deletedToast'));
+    }catch(e){ toast(t('deleteError')); }
+  });
+
+  document.getElementById('fab-add').addEventListener('click', openAdd);
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', function(){
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      this.classList.add('active');
+      currentFilter = this.dataset.filter;
+      renderList();
+    });
+  });
+
+  function init(){
+    applyLang();
+    initMaps();
+    startDogsListener();
+  }
+  init();
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('./sw.js').catch(function(){ /* not hosted yet, ignore */ });
+    });
+  }
+})();
+</script>
+</body>
+</html>
